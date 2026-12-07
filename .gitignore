@@ -1,0 +1,7 @@
+node_modules
+dist/
+
+# Local env files - hold the Ingrid private key, never commit them
+.env
+.env.local
+.env.*.local

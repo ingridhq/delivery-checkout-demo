@@ -1,44 +1,68 @@
 import axios from "axios";
 import { SIWSessionDTO } from "./types";
 
-const serviceURL =
-  "https://checkout-demo-backend-stage-qftqcdxvbq-ew.a.run.app";
-// checkout-demo-backend-stage service simulates the shops backend
-// It holds a mocked cart and passes requests to SIW service.
-// Your actual setup should look similar - You shouldn't call SIW directly from FE in order not to expose the private keys.
+// Calls go to our demo backend (server/index.ts), which adds the private key and forwards
+// them to Ingrid's SIW API. Your actual setup should look similar - call SIW from your
+// backend, never directly from FE, in order not to expose the private key.
+const serviceURL = "/api";
 
-// Creates a session with a basic cart, calls siw/session.create under the hood
+// A mocked cart - in a real shop this comes from your backend
+const demoCart = {
+  total_value: 10000,
+  currency: "SEK",
+  items: [
+    {
+      sku: "demo-item-1",
+      name: "Demo item",
+      quantity: 1,
+      price: 10000,
+    },
+  ],
+};
+
+type SessionResponse = { session: SIWSessionDTO; html_snippet: string };
+
+// Creates a session with a basic cart
 export const createSession = () =>
-  axios.post<{ session: SIWSessionDTO; html_snippet: string }>(
-    `${serviceURL}/session.create`,
-    {
-      purchase_country: "SE",
-      purchase_currency: "SEK",
-      locales: ["en-US"],
-    }
-  );
+  axios.post<SessionResponse>(`${serviceURL}/session.create`, {
+    purchase_country: "SE",
+    purchase_currency: "SEK",
+    locales: ["en-US"],
+    cart: demoCart,
+  });
 
-// Returns an existing session, calls siw/session.get under the hood
+// Returns an existing session
 export const getSession = (sessionID: string) =>
-  axios.get<{ session: SIWSessionDTO; html_snippet: string }>(
-    `${serviceURL}/session`,
-    {
-      params: {
-        id: sessionID,
-      },
-    }
-  );
-
-// Adds a new product the the cart and bumps the price, calls siw/session.update under the hood
-export const updateSession = (sessionID: string) =>
-  axios.post<{ session: SIWSessionDTO; html_snippet: string }>(
-    `${serviceURL}/session.update`,
-    {
+  axios.get<SessionResponse>(`${serviceURL}/session.get`, {
+    params: {
       id: sessionID,
-    }
-  );
+    },
+  });
 
-// Completes a session, calls siw/session.complete under the hood
+// Adds a new product to the cart and bumps the price
+export const updateSession = (session: SIWSessionDTO) => {
+  const addedItemPrice = 5000;
+  const itemNumber = session.cart.items.length + 1;
+
+  return axios.post<SessionResponse>(`${serviceURL}/session.update`, {
+    id: session.id,
+    cart: {
+      ...session.cart,
+      total_value: session.cart.total_value + addedItemPrice,
+      items: [
+        ...session.cart.items,
+        {
+          sku: `demo-item-${itemNumber}`,
+          name: `Demo item ${itemNumber}`,
+          quantity: 1,
+          price: addedItemPrice,
+        },
+      ],
+    },
+  });
+};
+
+// Completes a session
 export const completeSession = (sessionID: string) =>
   axios.post<{ tos_id: string; session: SIWSessionDTO }>(
     `${serviceURL}/session.complete`,
@@ -55,5 +79,5 @@ export const completeSession = (sessionID: string) =>
         phone: "518221",
         email: "test@ingrid.com",
       },
-    }
+    },
   );

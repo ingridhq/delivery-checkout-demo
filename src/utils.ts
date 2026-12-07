@@ -34,15 +34,29 @@ export const setupGeneralJSListeners = () => {
   if (window._sw) {
     window._sw((api) => {
       api.on("door_code_changed", (doorCode) =>
-        console.log("door code changed: ", doorCode)
+        console.log("door code changed: ", doorCode),
       );
       api.on("courier_instructions_changed", (courierInstructions) =>
-        console.log("courier instructions changed: ", courierInstructions)
+        console.log("courier instructions changed: ", courierInstructions),
       );
 
       api.on("data_changed", (data, meta) => {
         console.log("data changed", { data, meta });
       });
+
+      api.on("error", (error) => {
+        console.error("delivery checkout error: ", error);
+      });
     });
+  }
+};
+
+// Tears down the widget (iframes, listeners, window._sw) before we remove or replace it.
+// Safe to call when no widget is on the page.
+export const destroyDeliveryCheckout = (onDestroyed: () => void) => {
+  if (window._sw) {
+    window._sw((api) => api.destroy(onDestroyed));
+  } else {
+    onDestroyed();
   }
 };

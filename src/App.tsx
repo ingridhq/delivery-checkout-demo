@@ -1,7 +1,19 @@
 /* eslint-disable */
-import React, { CSSProperties } from "react";
-import { Button, Card, Col, Row, Space, Statistic, Typography } from "antd";
-import ReactJson from "react-json-view";
+import React from "react";
+import {
+  Button,
+  Card,
+  Group,
+  SimpleGrid,
+  Stack,
+  Text,
+  Title,
+} from "@mantine/core";
+import {
+  JsonView,
+  collapseAllNested,
+  defaultStyles,
+} from "react-json-view-lite";
 
 import {
   createSession,
@@ -9,9 +21,12 @@ import {
   completeSession,
   getSession,
 } from "./api";
-import { replaceScriptNode, setupGeneralJSListeners } from "./utils";
+import {
+  destroyDeliveryCheckout,
+  replaceScriptNode,
+  setupGeneralJSListeners,
+} from "./utils";
 import { SIWSessionDTO } from "./types";
-import "./styles.css";
 
 const localStorageSessionIDKey = "ingrid-session-id";
 
@@ -37,7 +52,7 @@ export default function App() {
     // The user might leave the checkout page and come back again after some time
     // In that case, want to restore the previous session instead of creating a new one
     const existingSessionID = window.localStorage.getItem(
-      localStorageSessionIDKey
+      localStorageSessionIDKey,
     );
     if (existingSessionID) {
       setIsLoading(true);
@@ -45,7 +60,7 @@ export default function App() {
         const getSessionResponse = await getSession(existingSessionID);
         handleIngridInitialize(
           getSessionResponse.data.session,
-          getSessionResponse.data.html_snippet
+          getSessionResponse.data.html_snippet,
         );
       } finally {
         setIsLoading(false);
@@ -57,7 +72,7 @@ export default function App() {
 
   const handleIngridInitialize = (
     session: SIWSessionDTO,
-    HTMLSnippet: string
+    HTMLSnippet: string,
   ) => {
     setSession(session);
     // Injecting the HTMLSnippet into the dom will setup the app via iframes
@@ -76,6 +91,22 @@ export default function App() {
           setShippingPrice(data.price);
         }
       });
+
+      // A fatal error means the widget can't recover by itself.
+      // missing_session_token: the session couldn't be loaded (e.g. stale ID in localStorage),
+      // so we drop the stored ID, destroy the widget and start over with a fresh session
+      api.on("error", (error) => {
+        if (
+          error.severity === "fatal" &&
+          error.type === "missing_session_token"
+        ) {
+          window.localStorage.removeItem(localStorageSessionIDKey);
+          destroyDeliveryCheckout(() => {
+            widgetWrapperRef.current!.innerHTML = "";
+            handleCreateSession();
+          });
+        }
+      });
     });
 
     // The function below will setup listeners that just console log the received values
@@ -89,13 +120,13 @@ export default function App() {
       const sessionResponse = await createSession();
       handleIngridInitialize(
         sessionResponse.data.session,
-        sessionResponse.data.html_snippet
+        sessionResponse.data.html_snippet,
       );
       // Save session ID in case user leaves the checkout without finishing the purchase
       // We will use it on next checkout init to GET session instead of CREATING a new one
       window.localStorage.setItem(
         localStorageSessionIDKey,
-        sessionResponse.data.session.id
+        sessionResponse.data.session.id,
       );
     } finally {
       setIsLoading(false);
@@ -106,7 +137,7 @@ export default function App() {
     setIsLoading(true);
     try {
       // We update the session by simply adding another item to the cart and bumping the price
-      const updateSessionResponse = await updateSession(session!.id);
+      const updateSessionResponse = await updateSession(session!);
       // The Widget App will receive a push event from our BE when session is updated and refresh itself automatically to reflect the updated session
       setSession(updateSessionResponse.data.session);
     } finally {
@@ -121,7 +152,10 @@ export default function App() {
       // If session is completed, we need to clear the sessionID in localstorage
       // As we will need a new session on the next checkout visit
       window.localStorage.removeItem(localStorageSessionIDKey);
-      widgetWrapperRef.current!.innerHTML = "";
+      // Destroy the widget before removing its container from the page
+      destroyDeliveryCheckout(() => {
+        widgetWrapperRef.current!.innerHTML = "";
+      });
       // For demo purposes only - we render the result of the session from JSON
       setSessionResult(sessionCompleteResponse.data.session.result);
       setSession(sessionCompleteResponse.data.session);
@@ -135,146 +169,138 @@ export default function App() {
     // There's usually no use case for clearing the session once it's created and not completed
     window.localStorage.removeItem(localStorageSessionIDKey);
     setShippingPrice(null);
-    widgetWrapperRef.current!.innerHTML = "";
+    destroyDeliveryCheckout(() => {
+      widgetWrapperRef.current!.innerHTML = "";
+    });
     setSession(null);
     setSessionResult(null);
   };
 
+  const cartValue = session?.cart.total_value;
+  const currency = session?.cart.currency;
+
   return (
-    <div
-      style={{
-        textAlign: "center",
-        width: "100vw",
-        maxWidth: "610px",
-        margin: "auto",
-        paddingBottom: "30px",
-        paddingTop: "15px",
-      }}
-    >
-      <h1>Delivery Checkout Demo</h1>
-      <Typography.Text>
-        As we're a Swedish company, the demo is also set up to work in Sweden.
-        <br />
-        Here's a postal code from Stockholm that you could use to play around:
-        <b> 112 34</b>
-      </Typography.Text>
-      <Space direction="vertical" align="center" size="middle">
-        <Card
-          title="Session control"
-          style={{ maxWidth: 610, width: "100vw" }}
-          headStyle={cardHeaderStyle}
-        >
-          <Space size="middle" align="start" direction="horizontal">
-            <Button
-              type="primary"
-              onClick={handleCreateSession}
-              size="middle"
-              loading={isLoading}
-              disabled={!!session}
-              className="custom-button"
-            >
-              Create session
-            </Button>
+    <Stack maw={610} mx="auto" pt="md" pb="xl" px="xs" gap="md">
+      <Title order={1} ta="center">
+        Delivery Checkout Demo
+      </Title>
 
-            <Button
-              size="middle"
-              loading={isLoading}
-              type="primary"
-              onClick={handleUpdateSession}
-              disabled={!!!session || session.status === "COMPLETE"}
-              className="custom-button"
-            >
-              Update session
-            </Button>
-
-            <Button
-              size="middle"
-              loading={isLoading}
-              type="primary"
-              onClick={handleClearSession}
-              disabled={!!!session}
-              className="custom-button"
-            >
-              Clear session
-            </Button>
-          </Space>
-        </Card>
-
-        <div
-          ref={widgetWrapperRef}
-          style={{ width: "100vw", maxWidth: "610px" }}
-        />
-        {/* Note that all prices in Ingrid are handled in cents, meaning price '20000' represents $200.00 */}
-        <Card
-          title="Summary"
-          style={{ maxWidth: 610, width: "100vw" }}
-          headStyle={cardHeaderStyle}
-          extra={
-            <Button
-              type="primary"
-              onClick={handleCompleteSession}
-              disabled={!!!session || session.status === "COMPLETE"}
-              size="middle"
-              loading={isLoading}
-              className="custom-button"
-            >
-              Complete session
-            </Button>
-          }
-        >
-          <Row>
-            <Col span={8}>
-              <Statistic
-                title="Subtotal"
-                suffix={session?.cart.currency}
-                value={
-                  session?.cart.total_value
-                    ? session?.cart.total_value / 100
-                    : "-"
-                }
-              />
-            </Col>
-            <Col span={8}>
-              <Statistic
-                title="Shipping fee"
-                suffix={session?.cart.currency}
-                value={shippingPrice === null ? "-" : shippingPrice / 100}
-              />
-            </Col>
-            <Col span={8}>
-              <Statistic
-                title="Total"
-                suffix={session?.cart.currency}
-                value={
-                  session?.cart.total_value && shippingPrice !== null
-                    ? (session?.cart.total_value + shippingPrice) / 100
-                    : "-"
-                }
-              />
-            </Col>
-          </Row>
-        </Card>
-        {sessionResult && (
-          <Card
-            title="Session result"
-            style={cardStyle}
-            headStyle={cardHeaderStyle}
+      <SectionCard title="Session control">
+        <Group gap="sm">
+          <Button
+            onClick={handleCreateSession}
+            loading={isLoading}
+            disabled={!!session}
           >
-            <ReactJson
-              collapsed={1}
-              src={sessionResult}
-              theme="grayscale:inverted"
-              style={{ textAlign: "left" }}
-            />
-          </Card>
-        )}
-      </Space>
-    </div>
+            Create session
+          </Button>
+          <Button
+            onClick={handleUpdateSession}
+            loading={isLoading}
+            disabled={!session || session.status === "COMPLETE"}
+          >
+            Update session
+          </Button>
+          <Button
+            onClick={handleClearSession}
+            loading={isLoading}
+            disabled={!session}
+          >
+            Clear session
+          </Button>
+        </Group>
+      </SectionCard>
+
+      <div ref={widgetWrapperRef} />
+
+      {/* Note that all prices in Ingrid are handled in cents, meaning price '20000' represents $200.00 */}
+      <SectionCard
+        title="Summary"
+        action={
+          <Button
+            onClick={handleCompleteSession}
+            loading={isLoading}
+            disabled={!session || session.status === "COMPLETE"}
+          >
+            Complete session
+          </Button>
+        }
+      >
+        <SimpleGrid cols={3}>
+          <Stat
+            label="Subtotal"
+            value={cartValue ? cartValue / 100 : null}
+            currency={currency}
+          />
+          <Stat
+            label="Shipping fee"
+            value={shippingPrice === null ? null : shippingPrice / 100}
+            currency={currency}
+          />
+          <Stat
+            label="Total"
+            value={
+              cartValue && shippingPrice !== null
+                ? (cartValue + shippingPrice) / 100
+                : null
+            }
+            currency={currency}
+          />
+        </SimpleGrid>
+      </SectionCard>
+
+      {sessionResult && (
+        <SectionCard title="Session result">
+          <JsonView
+            data={sessionResult}
+            shouldExpandNode={collapseAllNested}
+            style={defaultStyles}
+          />
+        </SectionCard>
+      )}
+    </Stack>
   );
 }
 
-const cardStyle = { maxWidth: 610, width: "100vw" };
-const cardHeaderStyle: CSSProperties = {
-  textAlign: "left",
-  fontWeight: 500,
-};
+function SectionCard({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card withBorder radius="md" padding="lg">
+      <Card.Section withBorder inheritPadding py="sm" mb="md">
+        <Group justify="space-between">
+          <Text fw={500}>{title}</Text>
+          {action}
+        </Group>
+      </Card.Section>
+      {children}
+    </Card>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  currency,
+}: {
+  label: string;
+  value: number | null;
+  currency?: string;
+}) {
+  return (
+    <Stack gap={4} align="center">
+      <Text size="sm" c="dimmed">
+        {label}
+      </Text>
+      <Text size="xl" fw={500}>
+        {value === null ? "-" : `${value} ${currency ?? ""}`}
+      </Text>
+    </Stack>
+  );
+}
