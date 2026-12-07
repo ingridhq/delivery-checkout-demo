@@ -35,6 +35,7 @@ interface SIWItemDTO {
     width?: number;
   };
   quantity?: number;
+  price?: number;
 }
 
 interface SIWSearchAddressDTO {
@@ -129,28 +130,36 @@ export interface DataChangedEventMeta {
   pickup_location_changed: boolean;
 }
 
+// Emitted via api.on("error", ...). More error types may be added in the future.
+// missing_session_token is fatal - the widget can't load the session (e.g. stale session ID)
+export interface WidgetError {
+  type: "missing_session_token";
+  severity: "fatal";
+}
+
 export interface ExternalWidgetAPIEvents {
   door_code_changed: string;
   courier_instructions_changed: string;
   data_changed: [DataChangedEventData, DataChangedEventMeta];
+  error: WidgetError;
 }
+
+type EventData<Name extends keyof ExternalWidgetAPIEvents> =
+  ExternalWidgetAPIEvents[Name] extends [infer Data, unknown]
+    ? Data
+    : ExternalWidgetAPIEvents[Name];
+
+type EventMeta<Name extends keyof ExternalWidgetAPIEvents> =
+  ExternalWidgetAPIEvents[Name] extends [unknown, infer Meta] ? Meta : undefined;
 
 export interface PublicAPI {
   suspend(): void;
   resume(): void;
   on: <Name extends keyof ExternalWidgetAPIEvents>(
     name: Name,
-    callback: (
-      data: Name extends "data_changed"
-        ? ExternalWidgetAPIEvents["data_changed"]["0"]
-        : Name extends "courier_instructions_changed"
-        ? ExternalWidgetAPIEvents["courier_instructions_changed"]
-        : Name extends "door_code_changed"
-        ? ExternalWidgetAPIEvents["door_code_changed"]
-        : never,
-      meta: Name extends "data_changed"
-        ? ExternalWidgetAPIEvents["data_changed"]["1"]
-        : undefined
-    ) => void
+    callback: (data: EventData<Name>, meta: EventMeta<Name>) => void
   ) => void;
+  // Removes the widget iframes and listeners, unsets window._sw, then calls the callback.
+  // Use it before injecting a new snippet or when removing the widget from the page.
+  destroy: (callback: () => void) => void;
 }

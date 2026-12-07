@@ -9,36 +9,33 @@
   ],
   "main": "src/index.tsx",
   "dependencies": {
-    "antd": "4.16.3",
-    "axios": "0.21.1",
-    "react": "17.0.2",
-    "react-dom": "17.0.2",
-    "react-json-view": "1.21.3",
-    "react-scripts": "4.0.0"
+    "@hono/node-server": "2.1.11",
+    "@mantine/core": "9.9.0",
+    "@mantine/hooks": "9.9.0",
+    "axios": "1.22.0",
+    "hono": "4.13.23",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-json-view-lite": "2.5.0"
   },
   "devDependencies": {
     "@ingridab/tsconfig": "1.0.1",
-    "@types/react": "17.0.0",
-    "@types/react-dom": "17.0.0",
-    "typescript": "4.0.5"
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "concurrently": "10.1.0",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vite": "8.4.1"
   },
   "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build",
-    "test": "react-scripts test --env=jsdom",
-    "eject": "react-scripts eject",
+    "dev": "concurrently -n server,web -c blue,green \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:web": "vite",
+    "dev:server": "tsx watch server/index.ts",
+    "build": "tsc --project . --noEmit && vite build",
+    "preview": "vite preview",
     "tsc": "tsc --project . --noEmit"
   },
-  "browserslist": [
-    ">0.2%",
-    "not dead",
-    "not ie <= 11",
-    "not op_mini all"
-  ],
-  "eslintConfig": {
-    "extends": [
-      "react-app",
-      "react-app/jest"
-    ]
-  }
+  "type": "module"
 }
